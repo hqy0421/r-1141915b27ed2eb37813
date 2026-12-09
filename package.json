@@ -1,0 +1,13 @@
+{
+  "name": "offline-cache-flow",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {"node": ">=22.13"},
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node host/server.mjs",
+    "test": "node --test tests/native.test.mjs",
+    "test:browser": "node tests/browser.mjs"
+  }
+}

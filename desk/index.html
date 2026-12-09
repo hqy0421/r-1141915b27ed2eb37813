@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>离线线路资料工作台</title>
+  <link rel="stylesheet" href="/desk/desk.css">
+  <script type="module" src="/desk/main.mjs"></script>
+</head>
+<body>
+  <header class="site">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">↳</span>
+      <span>离线线路资料</span>
+    </div>
+    <span class="worker-status" id="worker-status" role="status">正在连接设备缓存</span>
+  </header>
+  <main id="workspace">
+    <div class="mast">
+      <div>
+        <p class="eyebrow">巡线交班</p>
+        <h1>出发准备</h1>
+        <p class="subtitle">核对离线手册、预计下载量和设备上的版本箱。</p>
+      </div>
+      <button type="button" id="field-open" disabled>打开交班手册</button>
+    </div>
+    <div id="feedback" role="status" aria-live="polite"></div>
+    <div class="sections" role="tablist" aria-label="工作台">
+      <button type="button" role="tab" id="tab-preparation" aria-controls="preparation" aria-selected="true">发布准备</button>
+      <button type="button" role="tab" id="tab-evidence" aria-controls="evidence" aria-selected="false">取件证据</button>
+      <button type="button" role="tab" id="tab-storage" aria-controls="storage" aria-selected="false">设备空间</button>
+    </div>
+    <section id="preparation" role="tabpanel" aria-labelledby="tab-preparation">
+      <div class="dashboard">
+        <section class="card selector">
+          <h2>交班发布</h2>
+          <div id="edition-list"></div>
+          <div id="edition-note" class="note"></div>
+        </section>
+        <section class="card controls">
+          <div class="section-title">
+            <div><p class="eyebrow">设备上的手册</p><h2 id="selected-title">选择一个发布</h2></div>
+            <div class="chip" id="release-state"></div>
+          </div>
+          <form id="prepare-form">
+            <div class="form-grid">
+              <label>准备范围
+                <select id="profile">
+                  <option value="basic">基础手册与站点表</option>
+                  <option value="illustrated">手册、站点表与图例</option>
+                </select>
+              </label>
+              <label>本次下载上限（字节，可空）
+                <input id="budget" type="number" min="0" step="1" placeholder="不限">
+              </label>
+            </div>
+            <div class="actions">
+              <button id="start-warm" type="submit" disabled>准备此发布</button>
+              <button id="open-release" type="button" class="secondary" disabled>离线打开</button>
+              <a id="preview-release" class="preview-link" aria-disabled="true">在线预览</a>
+            </div>
+          </form>
+          <div id="progress" class="progress" hidden>
+            <progress id="progress-bar"></progress>
+            <span id="progress-label"></span>
+          </div>
+          <div id="plan-totals" class="metrics"></div>
+          <p id="timing-estimate" class="note" hidden></p>
+        </section>
+      </div>
+      <section class="card">
+        <div class="section-title">
+          <h2>取件计划</h2>
+          <label class="inline-label">来源
+            <select id="source-filter">
+              <option value="all">全部</option>
+              <option value="network">需要下载</option>
+              <option value="copy">跨箱复制</option>
+              <option value="resident">本箱已有</option>
+            </select>
+          </label>
+        </div>
+        <div class="table-scroll" id="plan-table"></div>
+      </section>
+      <section class="card">
+        <h2>现场可用范围</h2>
+        <div class="table-scroll" id="coverage-table"></div>
+      </section>
+    </section>
+    <section id="evidence" role="tabpanel" aria-labelledby="tab-evidence" hidden>
+      <section class="card">
+        <div class="section-title">
+          <h2>准备运行记录</h2>
+          <label class="inline-label">运行
+            <select id="run-select"><option value="">暂无运行</option></select>
+          </label>
+        </div>
+        <div id="run-totals" class="metrics"></div>
+        <p id="run-note" class="note"></p>
+        <div id="run-timeline" class="table-scroll"></div>
+        <h3>本设备的历史结算</h3>
+        <div id="history-summary" class="table-scroll"></div>
+        <h3>已重复下载的资源</h3>
+        <div id="history-repeat" class="table-scroll"></div>
+      </section>
+      <section class="card">
+        <h2>相邻发布文件差异</h2>
+        <div id="delta-totals" class="metrics"></div>
+        <div id="delta-table" class="table-scroll"></div>
+      </section>
+      <section class="card">
+        <div class="section-title">
+          <h2>本页与主机观测</h2>
+          <button type="button" class="secondary" id="resample">采集当前观测</button>
+        </div>
+        <div id="timing-totals" class="metrics"></div>
+        <div id="timing-table" class="table-scroll"></div>
+        <h3>主机的资源响应</h3>
+        <div id="host-totals" class="metrics"></div>
+        <div id="repeat-table" class="table-scroll"></div>
+      </section>
+    </section>
+    <section id="storage" role="tabpanel" aria-labelledby="tab-storage" hidden>
+      <section class="card">
+        <div class="section-title">
+          <h2>设备版本箱</h2>
+          <button type="button" class="secondary" id="recount" disabled>重新盘点</button>
+        </div>
+        <div id="storage-totals" class="metrics"></div>
+        <div id="box-table" class="table-scroll"></div>
+      </section>
+      <section class="card">
+        <h2>跨箱副本</h2>
+        <div id="copies-table" class="table-scroll"></div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

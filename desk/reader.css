@@ -1,0 +1,226 @@
+:root {
+  font-family: system-ui, "Microsoft YaHei UI", sans-serif;
+  background: #eef2ee;
+  color: #1b302b;
+  color-scheme: light;
+  line-height: 1.55;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: #185c4b;
+  text-underline-offset: .25em;
+}
+
+button, input, select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 1px solid #829e92;
+  border-radius: .5rem;
+  background: #f4f9f6;
+  color: #173c31;
+  padding: .55rem .85rem;
+}
+
+button:disabled {
+  opacity: .52;
+  cursor: default;
+}
+
+button:hover:not(:disabled) {
+  background: #e1f1e8;
+}
+
+:focus-visible {
+  outline: 3px solid #bb6b2f;
+  outline-offset: 2px;
+}
+
+.reader-mast {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-end;
+  max-width: 83rem;
+  margin: 0 auto;
+  padding: 2rem clamp(1rem, 4vw, 3rem) 1.3rem;
+  border-bottom: 1px solid #cddbd3;
+}
+
+.reader-mast h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+  line-height: 1.2;
+}
+
+.eyebrow {
+  margin: 1rem 0 .35rem;
+  font-size: .82rem;
+  font-weight: 700;
+  color: #4c6a60;
+}
+
+.chip {
+  padding: .28rem .7rem;
+  border-radius: 1rem;
+  background: #d5e9df;
+  white-space: nowrap;
+}
+
+.reader-grid {
+  display: grid;
+  grid-template-columns: minmax(12.5rem, 1fr) minmax(0, 3.2fr);
+  gap: 1.2rem;
+  max-width: 83rem;
+  margin: 0 auto;
+  padding: 1.25rem clamp(1rem, 4vw, 3rem) 3rem;
+}
+
+.card {
+  align-self: start;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  background: #fff;
+  border: 1px solid #d6e0da;
+  border-radius: .85rem;
+}
+
+.card h2 {
+  margin: 0 0 1rem;
+  line-height: 1.3;
+}
+
+.directory {
+  position: sticky;
+  top: 1rem;
+}
+
+.chapter-link {
+  display: block;
+  border: 1px solid transparent;
+  border-radius: .55rem;
+  padding: .66rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.chapter-link:hover, .chapter-link[aria-current] {
+  background: #e5f2ea;
+  border-color: #bad8c8;
+}
+
+.chapter-link small {
+  display: block;
+  margin-top: .25rem;
+  line-height: 1.4;
+  color: #516961;
+}
+
+.notice {
+  padding: .66rem .75rem;
+  border-left: 3px solid #81a795;
+  background: #f0f6f2;
+}
+
+.text-block p {
+  margin: .25rem 0 0;
+  max-width: 60em;
+}
+
+h3 {
+  margin: 1rem 0 .45rem;
+}
+
+.station-area, .illustration {
+  border-top: 1px solid #d6e0da;
+  margin-top: 1.4rem;
+}
+
+.station-tools, .page-controls, .adjacent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .7rem;
+}
+
+.station-tools label {
+  display: grid;
+  gap: .25rem;
+  font-size: .88rem;
+}
+
+.station-tools input, .station-tools select {
+  min-width: 8.5rem;
+  padding: .48rem .62rem;
+  border: 1px solid #aabdaf;
+  border-radius: .45rem;
+  background: white;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+  font-size: .88rem;
+}
+
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: .5rem;
+  border-bottom: 1px solid #e1e9e3;
+}
+
+th {
+  color: #4b645b;
+  background: #f1f5f2;
+}
+
+td:first-child, td:nth-child(2) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-controls {
+  justify-content: flex-end;
+  margin-top: .85rem;
+}
+
+.illustration img {
+  display: block;
+  max-width: 100%;
+  margin-top: .75rem;
+}
+
+.adjacent {
+  margin-top: 1.25rem;
+  justify-content: space-between;
+}
+
+@media (max-width: 48rem) {
+  .reader-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .directory {
+    position: static;
+  }
+
+  .reader-mast {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
