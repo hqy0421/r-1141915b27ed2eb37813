@@ -24,6 +24,7 @@
       </div>
       <button type="button" id="field-open" disabled>打开交班手册</button>
     </div>
+    <div id="handover-banner" class="handover-banner" hidden></div>
     <div id="feedback" role="status" aria-live="polite"></div>
     <div class="sections" role="tablist" aria-label="工作台">
       <button type="button" role="tab" id="tab-preparation" aria-controls="preparation" aria-selected="true">发布准备</button>
@@ -57,6 +58,7 @@
             <div class="actions">
               <button id="start-warm" type="submit" disabled>准备此发布</button>
               <button id="open-release" type="button" class="secondary" disabled>离线打开</button>
+              <button id="pin-release" type="button" class="secondary" disabled>固定为交班版</button>
               <a id="preview-release" class="preview-link" aria-disabled="true">在线预览</a>
             </div>
           </form>
@@ -99,9 +101,13 @@
         <p id="run-note" class="note"></p>
         <div id="run-timeline" class="table-scroll"></div>
         <h3>本设备的历史结算</h3>
+        <p class="note">这里汇总各版本的准备（下载与跨箱复制）运行，下载成功不等于已交班；实际交班切换见下方专表。</p>
         <div id="history-summary" class="table-scroll"></div>
         <h3>已重复下载的资源</h3>
         <div id="history-repeat" class="table-scroll"></div>
+        <h3>交班切换记录</h3>
+        <p class="note">仅记录实际完成或失败的交班版本切换；资源准备与下载见上方运行记录，不计为交班。</p>
+        <div id="handover-table" class="table-scroll"></div>
       </section>
       <section class="card">
         <h2>相邻发布文件差异</h2>

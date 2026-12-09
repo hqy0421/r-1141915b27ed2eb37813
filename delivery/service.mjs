@@ -37,10 +37,11 @@ export class EditionService {
   }
 
   async snapshot() {
-    const [records, boxes, runs] = await Promise.all([
+    const [records, boxes, runs, handover] = await Promise.all([
       this.journal.editions(),
       this.vault.inventory(),
-      this.journal.history()
+      this.journal.history(),
+      this.journal.handover()
     ]);
     const inventory = new Inventory(boxes);
     const editions = records.map(record => ({
@@ -56,6 +57,7 @@ export class EditionService {
       backupImpact: backupImpact(occupancy, editions),
       duplicated: inventory.duplicated(),
       runs,
+      handover,
       overview: runOverview(runs)
     };
   }
@@ -91,6 +93,10 @@ export class EditionService {
         const record = await this.required(id);
         return openDecision(record, new Inventory(await this.vault.inventory()));
       }
+      case "pin":
+        return this.exclusive(() => this.pin(id));
+      case "handover":
+        return this.exclusive(() => this.handover());
       case "discard":
         return this.exclusive(async () => {
           await this.required(id);
@@ -100,5 +106,55 @@ export class EditionService {
       default:
         throw new Error("未知工作台操作");
     }
+  }
+
+  async recordHandover(event) {
+    await this.journal.addEvent({ ...event, id: crypto.randomUUID() });
+    return this.journal.handover();
+  }
+
+  async pin(id) {
+    const record = await this.required(id);
+    const decision = openDecision(record, new Inventory(await this.vault.inventory()));
+    const started = Date.now();
+    if (!decision.open) {
+      return this.recordHandover({
+        edition: id,
+        kind: "switch",
+        ok: false,
+        reason: decision.reason,
+        missing: decision.missing,
+        started,
+        finished: Date.now()
+      });
+    }
+    const at = Date.now();
+    await this.journal.pinHandover(id, at);
+    return this.recordHandover({
+      edition: id,
+      kind: "switch",
+      ok: true,
+      reason: "ready",
+      missing: [],
+      started,
+      finished: Date.now(),
+      at
+    });
+  }
+
+  async handover() {
+    const { pinned, events } = await this.journal.handover();
+    if (!pinned) {
+      return { open: false, reason: "unpinned", missing: [], events };
+    }
+    const record = await this.journal.edition(pinned);
+    if (!record) {
+      return { open: false, reason: "unregistered", missing: [], events };
+    }
+    const decision = openDecision(record, new Inventory(await this.vault.inventory()));
+    if (!decision.open) {
+      return { ...decision, open: false, events };
+    }
+    return { ...decision, open: true, edition: pinned, events };
   }
 }

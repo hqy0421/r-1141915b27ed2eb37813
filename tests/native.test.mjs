@@ -11,6 +11,7 @@ import { costSummary, runOverview } from "../analysis/cost.mjs";
 import { timingSummary } from "../analysis/timing.mjs";
 import { parseReaderPath, serveReader } from "../delivery/route.mjs";
 import { prepareEdition } from "../delivery/warm.mjs";
+import { EditionService } from "../delivery/service.mjs";
 import { startHost } from "../host/server.mjs";
 import { TransferLedger } from "../host/ledger.mjs";
 
@@ -181,4 +182,115 @@ test("ledger can slice completed requests by ordered cursor", () => {
   assert.equal(result.completedBytes, 200);
   assert.equal(result.repeated.length, 1);
   assert.deepEqual(ledger.report(first.id).rows.map(row => row.id), [second.id]);
+});
+
+function memoryJournal(records) {
+  const editions = new Map(records.map(record => [record.manifest.id, record]));
+  const events = [];
+  let pin = null;
+  let sequence = 0;
+  return {
+    editions: async () => [...editions.values()],
+    edition: async id => editions.get(id),
+    history: async () => [],
+    pinHandover: async (edition, at) => { pin = { edition, at }; },
+    clearHandover: async () => { pin = null; },
+    handover: async () => ({
+      pinned: pin?.edition ?? null,
+      pinnedAt: pin?.at ?? null,
+      events: [...events].sort((a, b) => b.started - a.started)
+    }),
+    addEvent: async event => { events.push({ ...event, id: "evt-" + (++sequence) }); }
+  };
+}
+
+function serviceFor(record, boxes) {
+  const vault = { inventory: async () => boxes, discard: async () => true };
+  return new EditionService(vault, memoryJournal([record]), async () => {
+    throw new Error("network not expected");
+  });
+}
+
+test("pinning a ready edition fixes the handover version and logs a switch", async () => {
+  const record = { manifest: morning, prepared: { profile: "basic" } };
+  const service = serviceFor(record, [
+    { edition: morning.id, entries: preparationSet(morning, "basic").map(asset => ({
+      url: asset.url, bytes: asset.bytes, storedAt: 1
+    })) }
+  ]);
+  const pinned = await service.dispatch({ action: "pin", edition: morning.id });
+  assert.equal(pinned.pinned, morning.id);
+  assert.equal(pinned.events.length, 1);
+  assert.deepEqual(pinned.events.map(event => [event.kind, event.ok]), [["switch", true]]);
+  const handover = await service.dispatch({ action: "handover" });
+  assert.equal(handover.open, true);
+  assert.equal(handover.edition, morning.id);
+  assert.equal(handover.path, "/open/" + morning.id + "/");
+});
+
+test("pinning an unprepared edition is recorded as a failed switch and keeps no pin", async () => {
+  const record = { manifest: evening, prepared: null };
+  const service = serviceFor(record, []);
+  const result = await service.dispatch({ action: "pin", edition: evening.id });
+  assert.equal(result.pinned, null);
+  assert.equal(result.events.length, 1);
+  const event = result.events[0];
+  assert.equal(event.ok, false);
+  assert.equal(event.kind, "switch");
+  const handover = await service.dispatch({ action: "handover" });
+  assert.equal(handover.open, false);
+  assert.equal(handover.reason, "unpinned");
+});
+
+test("a failed switch preserves the previously pinned readable edition", async () => {
+  const morningBox = {
+    edition: morning.id,
+    entries: preparationSet(morning, "basic").map(asset => ({
+      url: asset.url, bytes: asset.bytes, storedAt: 1
+    }))
+  };
+  const journal = memoryJournal([
+    { manifest: morning, prepared: { profile: "basic" } },
+    { manifest: evening, prepared: null }
+  ]);
+  const vault = { inventory: async () => [morningBox], discard: async () => true };
+  const service = new EditionService(vault, journal, async () => {
+    throw new Error("network not expected");
+  });
+  await service.dispatch({ action: "pin", edition: morning.id });
+  const failed = await service.dispatch({ action: "pin", edition: evening.id });
+  assert.equal(failed.pinned, morning.id);
+  const byEdition = new Map(failed.events.map(event => [event.edition, event.ok]));
+  assert.equal(byEdition.get(morning.id), true);
+  assert.equal(byEdition.get(evening.id), false);
+  const handover = await service.dispatch({ action: "handover" });
+  assert.equal(handover.open, true);
+  assert.equal(handover.edition, morning.id);
+});
+
+test("a pinned edition that later loses a file is reported as unable to hand over", async () => {
+  const fullBox = {
+    edition: morning.id,
+    entries: preparationSet(morning, "basic").map(asset => ({
+      url: asset.url, bytes: asset.bytes, storedAt: 1
+    }))
+  };
+  const journal = memoryJournal([{ manifest: morning, prepared: { profile: "basic" } }]);
+  let boxes = [fullBox];
+  const vault = { inventory: async () => boxes, discard: async () => true };
+  const service = new EditionService(vault, journal, async () => {
+    throw new Error("network not expected");
+  });
+  await service.dispatch({ action: "pin", edition: morning.id });
+  assert.equal((await service.dispatch({ action: "handover" })).open, true);
+  boxes = [{
+    edition: morning.id,
+    entries: fullBox.entries.filter(entry =>
+      entry.url !== morning.assets.find(asset => asset.id === "ridge-stations").url)
+  }];
+  const broken = await service.dispatch({ action: "handover" });
+  assert.equal(broken.open, false);
+  assert.equal(broken.reason, "incomplete");
+  assert.ok(broken.missing.includes("ridge-stations"));
+  assert.equal((await journal.handover()).pinned, morning.id);
 });

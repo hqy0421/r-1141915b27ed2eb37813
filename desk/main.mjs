@@ -6,9 +6,10 @@ import { renderEdition, renderEditions, renderPlan, renderProgress, statusNames 
 import { renderDifference, renderHost, renderRuns, renderTiming } from "./evidence.mjs";
 import { markBoxesBusy, renderBoxes } from "./boxes.mjs";
 import { renderPreparationHistory } from "./history.mjs";
+import { renderHandoverBanner, renderHandoverHistory } from "./handover.mjs";
 
 const tabs = ["preparation", "evidence", "storage"];
-const empty = { editions: [], occupancy: [], duplicated: [], runs: [] };
+const empty = { editions: [], occupancy: [], duplicated: [], runs: [], handover: { pinned: null, pinnedAt: null, events: [] } };
 let catalog = [];
 let snapshot = empty;
 let selected = null;
@@ -30,27 +31,30 @@ function selectedRecord() {
   return snapshot.editions.find(record => record.manifest.id === selected);
 }
 
-function fieldEdition() {
-  return [...catalog].reverse().find(row =>
-    snapshot.editions.some(record => record.manifest.id === row.id && record.decision.open)
-  )?.id;
+function pinnedRecord() {
+  const pinned = snapshot.handover?.pinned;
+  return pinned ? snapshot.editions.find(record => record.manifest.id === pinned) : null;
 }
 
 function controls() {
   byId("start-warm").disabled = busy || !plan?.allowed;
   byId("open-release").disabled = busy || !selectedRecord()?.decision.open;
-  byId("field-open").disabled = busy || !fieldEdition();
+  byId("pin-release").disabled = busy || !selectedRecord()?.decision.open ||
+    snapshot.handover?.pinned === selected;
+  byId("field-open").disabled = busy || !pinnedRecord()?.decision.open;
   byId("recount").disabled = busy || !initialized;
   markBoxesBusy(busy);
 }
 
 function renderSnapshot() {
   renderEditions(catalog, snapshot, selected, select);
-  renderEdition(catalog.find(row => row.id === selected), selectedRecord());
+  renderEdition(catalog.find(row => row.id === selected), selectedRecord(), snapshot.handover);
   renderBoxes(snapshot, discard);
   runSelected = renderRuns(snapshot.runs, runSelected, selected);
   renderDifference(snapshot.editions, catalog, selected);
   renderPreparationHistory(snapshot.overview, snapshot.editions);
+  renderHandoverHistory(snapshot.handover, snapshot.editions);
+  renderHandoverBanner(snapshot.handover, snapshot.editions);
   controls();
 }
 
@@ -138,6 +142,41 @@ async function openRelease(edition) {
   });
 }
 
+async function pinRelease() {
+  if (!selected || !selectedRecord()?.decision.open) return;
+  await operate(async () => {
+    const result = await workerCall({ action: "pin", edition: selected });
+    await recount();
+    if (result.pinned === selected) {
+      tell("已固定「" + selectedRecord().manifest.title + "」为交班手册。重开工作台或离线时都打开这一版。", "positive");
+    } else {
+      tell("交班切换失败，仍保持原固定版。", "warning");
+    }
+  });
+}
+
+async function openHandover() {
+  await operate(async () => {
+    const decision = await workerCall({ action: "handover" });
+    if (decision.open) {
+      location.assign(decision.path);
+      return;
+    }
+    await recount();
+    const reason = handoverReason(decision);
+    tell(reason, "warning");
+  });
+}
+
+function handoverReason(decision) {
+  if (decision.reason === "unpinned") return "尚未固定交班版本，请在已备妥的发布上点击「固定为交班版」。";
+  if (decision.reason === "unregistered") return "固定的交班版已不在本机登记，无法交班。";
+  const name = pinnedRecord()?.manifest.title ?? snapshot.handover?.pinned ?? "";
+  if (decision.reason === "unprepared") return "固定的交班版「" + name + "」尚未备妥，无法交班。";
+  return "固定的交班版「" + name + "」存在缺项，无法交班 · 缺 " +
+    (decision.missing.length ? decision.missing.length + " 项" : "");
+}
+
 async function discard(edition) {
   const record = snapshot.editions.find(row => row.manifest.id === edition);
   const title = record?.manifest.title ?? edition;
@@ -190,7 +229,8 @@ function bind() {
     runSelected = renderRuns(snapshot.runs, event.target.value, selected);
   };
   byId("open-release").onclick = () => openRelease(selected);
-  byId("field-open").onclick = () => openRelease(fieldEdition());
+  byId("pin-release").onclick = pinRelease;
+  byId("field-open").onclick = openHandover;
   byId("recount").onclick = () => operate(recount);
   byId("resample").onclick = sample;
 }
@@ -206,13 +246,17 @@ async function initialize() {
     try {
       catalog = readCatalog(await readJson("/catalog.json")).editions;
       for (const edition of catalog) {
-        await workerCall({ action: "register", edition: edition.id });
+        try {
+          await workerCall({ action: "register", edition: edition.id });
+        } catch {
+          // 离线或主机暂时不可用时，沿用本机已经登记的该版清单。
+        }
       }
     } catch (error) {
       catalog = snapshot.editions.map(record => record.manifest);
       tell(catalog.length ? "主机目录不可用，使用本机已登记的发布。" : error.message, "warning");
     }
-    selected = catalog[0]?.id ?? null;
+    selected = snapshot.handover?.pinned ?? catalog[0]?.id ?? null;
     initialized = true;
     await recount();
   } catch (error) {

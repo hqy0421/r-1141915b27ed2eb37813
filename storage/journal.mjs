@@ -1,15 +1,24 @@
 const databaseName = "offline-cache-flow.journal.v1";
-const tables = ["editions", "runs"];
+const tables = ["editions", "runs", "events"];
+const handoverKey = "pinned";
 
 function openDatabase(factory) {
   return new Promise((resolve, reject) => {
-    const request = factory.open(databaseName, 1);
+    const request = factory.open(databaseName, 2);
     request.onupgradeneeded = () => {
       const database = request.result;
-      database.createObjectStore("editions", { keyPath: "id" });
-      const runs = database.createObjectStore("runs", { keyPath: "id" });
-      runs.createIndex("edition", "edition");
-      runs.createIndex("started", "started");
+      if (request.oldVersion < 1) {
+        database.createObjectStore("editions", { keyPath: "id" });
+        const runs = database.createObjectStore("runs", { keyPath: "id" });
+        runs.createIndex("edition", "edition");
+        runs.createIndex("started", "started");
+      }
+      if (request.oldVersion < 2) {
+        const events = database.createObjectStore("events", { keyPath: "id" });
+        events.createIndex("started", "started");
+        events.createIndex("edition", "edition");
+        database.createObjectStore("handover");
+      }
     };
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
@@ -108,9 +117,44 @@ export class Journal {
     return rows.sort((a, b) => b.started - a.started || a.id.localeCompare(b.id));
   }
 
+  async handover() {
+    const db = await this.database;
+    const state = await transact(db, ["handover"], "readonly", tx =>
+      tx.objectStore("handover").get(handoverKey)
+    );
+    const events = await transact(db, ["events"], "readonly", tx =>
+      tx.objectStore("events").getAll()
+    );
+    return {
+      pinned: state?.edition ?? null,
+      pinnedAt: state?.at ?? null,
+      events: events.sort((a, b) => b.started - a.started || a.id.localeCompare(b.id))
+    };
+  }
+
+  async pinHandover(edition, at) {
+    const db = await this.database;
+    return transact(db, ["handover"], "readwrite", tx => {
+      tx.objectStore("handover").put({ key: handoverKey, edition, at }, handoverKey);
+    });
+  }
+
+  async clearHandover() {
+    const db = await this.database;
+    return transact(db, ["handover"], "readwrite", tx =>
+      tx.objectStore("handover").delete(handoverKey)
+    );
+  }
+
+  async addEvent(event) {
+    return transact(await this.database, ["events"], "readwrite", tx =>
+      tx.objectStore("events").add(event)
+    );
+  }
+
   async forget(id) {
     const db = await this.database;
-    await transact(db, ["editions"], "readwrite", tx => {
+    await transact(db, ["editions", "handover"], "readwrite", tx => {
       const store = tx.objectStore("editions");
       const request = store.get(id);
       request.onsuccess = () => {
@@ -118,6 +162,10 @@ export class Journal {
         const record = request.result;
         record.prepared = null;
         store.put(record);
+      };
+      const pin = tx.objectStore("handover").get(handoverKey);
+      pin.onsuccess = () => {
+        if (pin.result?.edition === id) tx.objectStore("handover").delete(handoverKey);
       };
     });
   }

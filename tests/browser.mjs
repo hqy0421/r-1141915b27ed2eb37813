@@ -117,19 +117,25 @@ try {
   await offline(client, true);
   const activityUnavailable = await client.evaluate("fetch('/activity.json').then(() => false, () => true)");
   assert.equal(activityUnavailable, true);
+
+  await click(client, '[data-edition="' + morning + '"]');
+  await until(() => client.evaluate("!document.querySelector('#pin-release').disabled"), "morning can be pinned");
+  await click(client, "#pin-release");
+  const pinnedState = await until(async () => {
+    const state = await client.evaluate(command({ action: "snapshot" }));
+    return state.handover.pinned === morning && state;
+  }, "morning edition pinned as handover");
+  assert.equal(pinnedState.handover.events.some(event => event.edition === morning && event.ok), true);
+  const banner = await client.evaluate("document.querySelector('#handover-banner').hidden === false && document.querySelector('#handover-banner').innerText");
+  assert.match(banner, /上午版/);
+
   const beforeOpen = client.events.length;
-  await click(client, "#open-release");
-  assert.match(await readMarkup(client), /傍晚版/);
+  await click(client, "#field-open");
+  assert.match(await readMarkup(client), /上午版/);
   const readerUrl = await client.evaluate("location.pathname");
-  assert.equal(readerUrl, "/open/" + evening + "/");
+  assert.equal(readerUrl, "/open/" + morning + "/");
   await client.evaluate("location.hash='ridge'");
-  assert.match(await readMarkup(client, "ridge"), /傍晚版/);
-  await client.evaluate(`(() => {
-    const input = document.querySelector('.station-tools input');
-    input.value = 'MR-129';
-    input.dispatchEvent(new Event('input'));
-  })()`);
-  assert.match(await client.evaluate("document.querySelector('tbody').innerText"), /MR-129/);
+  assert.match(await readMarkup(client, "ridge"), /上午版/);
   const offlinePage = await observePage(client);
   const workerResponses = client.events.slice(beforeOpen)
     .filter(event => event.method === "Network.responseReceived")
@@ -139,6 +145,38 @@ try {
   assert.ok(workerResponses.filter(response => response.fromServiceWorker).length >= 7);
   assert.equal(reportWindow(afterSwitch).requests, 0);
   await offline(client, false);
+
+  await client.command("Page.navigate", { url: host.origin + "/" });
+  await until(() => client.evaluate(
+    "document.querySelector('#worker-status')?.textContent.includes('已接管') && " +
+    "document.querySelector('#handover-banner')?.innerText.includes('上午版')"
+  ), "reopened workbench keeps the pinned morning edition");
+  const reopened = await client.evaluate(command({ action: "snapshot" }));
+  assert.equal(reopened.handover.pinned, morning);
+
+  const switchToEvening = await client.evaluate(command({ action: "pin", edition: evening }));
+  assert.equal(switchToEvening.pinned, evening);
+  assert.equal(switchToEvening.events.find(event => event.edition === evening).ok, true);
+  await click(client, "#tab-evidence");
+  const handoverRows = await until(() => client.evaluate(
+    "document.querySelector('#handover-table table') && Array.from(document.querySelectorAll('#handover-table tbody tr')).map(tr => tr.innerText)"
+  ), "handover history lists both switches");
+  assert.ok(handoverRows.some(row => row.includes("傍晚版") && row.includes("已交班")));
+  assert.ok(handoverRows.some(row => row.includes("上午版") && row.includes("已交班")));
+  const prepareRows = await client.evaluate("Array.from(document.querySelectorAll('#history-summary tbody tr')).map(tr => tr.innerText)");
+  assert.ok(prepareRows.every(row => !row.includes("已交班")));
+  await click(client, "#tab-preparation");
+  await click(client, "#field-open");
+  assert.match(await readMarkup(client), /傍晚版/);
+  assert.equal(await client.evaluate("location.pathname"), "/open/" + evening + "/");
+  await client.evaluate("location.hash='ridge'");
+  assert.match(await readMarkup(client, "ridge"), /傍晚版/);
+  await client.evaluate(`(() => {
+    const input = document.querySelector('.station-tools input');
+    input.value = 'MR-129';
+    input.dispatchEvent(new Event('input'));
+  })()`);
+  assert.match(await client.evaluate("document.querySelector('tbody').innerText"), /MR-129/);
 
   const beforePreview = host.ledger.report().cursor;
   await client.command("Page.navigate", { url: host.origin + "/preview/" + morning + "/" });
@@ -153,8 +191,17 @@ try {
   await client.evaluate(command({ action: "discard", edition: evening }));
   const inventoryAfterDiscard = await client.evaluate(command({ action: "snapshot" }));
   assert.equal(inventoryAfterDiscard.occupancy.some(row => row.edition === evening), false);
+  assert.equal(inventoryAfterDiscard.handover.pinned, null);
   const denied = await client.evaluate(command({ action: "open", edition: evening }));
   assert.equal(denied.open, false);
+
+  const failedSwitch = await client.evaluate(command({ action: "pin", edition: evening }));
+  assert.equal(failedSwitch.pinned, null);
+  const failedEvent = failedSwitch.events.find(event => event.edition === evening);
+  assert.equal(failedEvent.ok, false);
+  const handoverWhileEmpty = await client.evaluate(command({ action: "handover" }));
+  assert.equal(handoverWhileEmpty.open, false);
+
   const beforeFailure = host.ledger.report().cursor;
   failure = true;
   const partial = await client.evaluate(command({ action: "prepare", edition: evening, profile: "basic" }));
@@ -164,6 +211,9 @@ try {
   assert.equal(broken.asset, "ridge-stations");
   assert.ok(broken.networkBytes > 0 && broken.networkBytes < broken.bytes);
   assert.equal((await client.evaluate(command({ action: "open", edition: evening }))).open, false);
+  const partialSwitch = await client.evaluate(command({ action: "pin", edition: evening }));
+  assert.equal(partialSwitch.pinned, null);
+  assert.equal(partialSwitch.events.find(event => event.edition === evening && event.reason === "incomplete")?.ok, false);
   failure = false;
   const beforeRecovery = host.ledger.report().cursor;
   const recovery = await client.evaluate(command({ action: "prepare", edition: evening, profile: "basic" }));
@@ -173,12 +223,21 @@ try {
   assert.deepEqual(recovered.rows.map(row => row.path.split("/").at(-1)), ["ridge-stations.json"]);
   assert.equal((await client.evaluate(command({ action: "open", edition: evening }))).open, true);
 
+  const repin = await client.evaluate(command({ action: "pin", edition: evening }));
+  assert.equal(repin.pinned, evening);
+  assert.equal(repin.events.find(event => event.edition === evening && event.ok)?.ok, true);
+
   const drop = inventoryAfterDiscard.editions.find(row => row.manifest.id === evening)
     .manifest.assets.find(asset => asset.id === "quay-stations").url;
   await client.evaluate(`caches.open('offline-cache-flow.resources.v1.harbor-evening').then(box=>box.delete(${JSON.stringify(drop)}))`);
   const lost = await client.evaluate(command({ action: "open", edition: evening }));
   assert.equal(lost.open, false);
   assert.ok(lost.missing.includes("quay-stations"));
+  const handoverLost = await client.evaluate(command({ action: "handover" }));
+  assert.equal(handoverLost.open, false);
+  assert.equal(handoverLost.reason, "incomplete");
+  assert.ok(handoverLost.missing.includes("quay-stations"));
+  assert.equal(handoverLost.events.length, repin.events.length);
   const directStatus = await client.evaluate(`fetch('/open/harbor-evening/').then(r=>r.status)`);
   assert.equal(directStatus, 409);
 
@@ -199,6 +258,13 @@ try {
       upstreamAssetRequests: 0
     },
     onlinePreview: { page: previewPage, network: previewWarm },
+    handover: {
+      pinned: reopened.handover,
+      failedSwitch: failedSwitch.events.find(event => event.edition === evening),
+      partialSwitch: partialSwitch.events.find(event => event.edition === evening && event.reason === "incomplete"),
+      recoveredPin: repin.events.find(event => event.edition === evening && event.ok),
+      blockedByMissingFile: { reason: handoverLost.reason, missing: handoverLost.missing }
+    },
     interrupted: { run: partial, network: failureWindow },
     recovery: { run: recovery, network: recovered },
     missingFile: { decision: lost, directStatus }

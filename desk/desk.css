@@ -369,6 +369,37 @@ tbody tr:hover {
   border-radius: .5rem;
 }
 
+.handover-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+  margin: .85rem 0;
+  padding: .7rem .95rem;
+  border: 1px solid #bcd0c2;
+  border-left: .32rem solid #2f6b50;
+  border-radius: .55rem;
+  background: #eef5ee;
+  color: #23483a;
+}
+
+.handover-banner .banner-label {
+  font-size: .8rem;
+  font-weight: 700;
+  color: #4b6558;
+}
+
+.handover-banner .banner-time,
+.handover-banner .banner-reason {
+  font-size: .8rem;
+  color: #4b6558;
+}
+
+.handover-banner .banner-reason {
+  flex-basis: 100%;
+  color: #774628;
+}
+
 .empty {
   padding: .75rem;
   margin: 0;

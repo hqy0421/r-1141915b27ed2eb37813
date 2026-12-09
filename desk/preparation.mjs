@@ -23,26 +23,34 @@ export function renderEditions(catalog, snapshot, selected, select) {
   }
   target.replaceChildren(...catalog.map(row => {
     const button = element("button", "edition-choice");
-    const ready = records.get(row.id)?.decision.open;
+    const record = records.get(row.id);
+    const ready = record?.decision.open;
+    const pinned = snapshot.handover?.pinned === row.id;
     button.type = "button";
     button.dataset.edition = row.id;
     button.setAttribute("aria-pressed", String(selected === row.id));
-    button.append(element("strong", "", row.title));
-    button.append(element("span", "", ready ? "可离线打开" : "待准备"));
+    const heading = element("strong", "", row.title);
+    if (pinned) heading.append(badge("交班固定", "positive"));
+    button.append(heading);
+    button.append(element("span", "", pinned ? "交班手册固定版" : ready ? "可离线打开" : "待准备"));
     button.onclick = () => select(row.id);
     return button;
   }));
 }
 
-export function renderEdition(catalogRow, record) {
+export function renderEdition(catalogRow, record, handover) {
   const row = record?.manifest ?? catalogRow;
   byId("selected-title").textContent = row?.title ?? "选择一个发布";
   byId("edition-note").textContent = row?.note ?? "";
   const status = byId("release-state");
   const decision = record?.decision;
+  const pinned = handover?.pinned === row?.id;
   if (!decision) {
     status.className = "chip";
     status.textContent = "等候目录";
+  } else if (pinned) {
+    status.className = "chip positive";
+    status.textContent = decision.open ? "交班固定版" : "固定版缺项";
   } else if (decision.open) {
     status.className = "chip positive";
     status.textContent = decision.profile === "illustrated" ? "含图例" : "基础可读";
@@ -50,6 +58,8 @@ export function renderEdition(catalogRow, record) {
     status.className = "chip warning";
     status.textContent = decision.reason === "incomplete" ? "版本箱有缺项" : "需要准备";
   }
+  const pin = byId("pin-release");
+  pin.textContent = pinned ? "已是交班固定版" : "固定为交班版";
   const preview = byId("preview-release");
   if (row) {
     preview.href = "/preview/" + row.id + "/";
